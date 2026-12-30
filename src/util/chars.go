@@ -396,7 +396,7 @@ func (chars *Chars) Prepend(prefix string) {
 
 func (chars *Chars) Lines(multiLine bool, maxLines int, wrapCols int, wrapSignWidth int, tabstop int, wrapWord bool) ([][]rune, bool) {
 	text := make([]rune, chars.Length())
-	copy(text, chars.ToRunes())
+	chars.CopyRunes(text, 0)
 
 	lines := [][]rune{}
 	overflow := false
@@ -440,13 +440,28 @@ func (chars *Chars) Lines(multiLine bool, maxLines int, wrapCols int, wrapSignWi
 			line = line[:len(line)-1]
 		}
 
+		// Printable ASCII takes one column per rune. Otherwise encode the
+		// line once to avoid converting the entire suffix for every row.
+		var remaining string
+		for _, r := range line {
+			if r < ' ' || r > '~' {
+				remaining = string(line)
+				break
+			}
+		}
+
 		hasWrapSign := false
 		for {
 			cols := wrapCols
 			if hasWrapSign {
 				cols -= wrapSignWidth
 			}
-			_, overflowIdx := RunesWidth(line, 0, tabstop, cols)
+			overflowIdx := -1
+			if remaining != "" {
+				_, overflowIdx = StringsWidth(remaining, 0, tabstop, cols)
+			} else if len(line) > 0 && len(line) > cols {
+				overflowIdx = max(0, cols)
+			}
 			if overflowIdx >= 0 {
 				// Might be a wide character
 				if overflowIdx == 0 {
@@ -470,6 +485,13 @@ func (chars *Chars) Lines(multiLine bool, maxLines int, wrapCols int, wrapSignWi
 				}
 				wrapped = append(wrapped, line[:overflowIdx])
 				hasWrapSign = true
+				// Advance by the actual break, which may have moved back to a word boundary.
+				if remaining != "" {
+					for range overflowIdx {
+						_, size := utf8.DecodeRuneInString(remaining)
+						remaining = remaining[size:]
+					}
+				}
 				line = line[overflowIdx:]
 				continue
 			}

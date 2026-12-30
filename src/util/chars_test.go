@@ -186,6 +186,33 @@ func TestCharsLines(t *testing.T) {
 	check(false, 100, 3, 2, 1, 13, false)
 }
 
+func TestCharsLinesWrapBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		text       string
+		cols, sign int
+		word       bool
+		want       []string
+	}{
+		{"abc def ghi", 6, 1, true, []string{"abc ", "def ", "ghi"}},
+		{"ab cd界ef", 5, 1, true, []string{"ab ", "cd界", "ef"}},
+		{"界a\u0301b界c", 3, 0, false, []string{"界a\u0301", "b界", "c"}},
+		{"a\tb界cd", 4, 1, false, []string{"a\t", "b界", "cd"}},
+		{"ab\x00cdef\nxyz", 3, 0, false, []string{"ab\x00c", "def\n", "xyz"}},
+		{"abcd", 2, 2, false, []string{"ab", "c", "d", ""}},
+	} {
+		chars := ToChars([]byte(tc.text))
+		lines, overflow := chars.Lines(true, 100, tc.cols, tc.sign, 4, tc.word)
+		if overflow || len(lines) != len(tc.want) {
+			t.Fatalf("%q: got %q (overflow %v), want %q", tc.text, lines, overflow, tc.want)
+		}
+		for i, line := range lines {
+			if string(line) != tc.want[i] {
+				t.Errorf("%q: row %d = %q, want %q", tc.text, i, string(line), tc.want[i])
+			}
+		}
+	}
+}
+
 func TestCharsLinesWrapWord(t *testing.T) {
 	// "hello world foo bar" with width 12 should break at word boundaries
 	chars := ToChars([]byte("hello world foo bar"))
